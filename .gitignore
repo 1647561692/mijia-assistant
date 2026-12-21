@@ -1,0 +1,27 @@
+# 项目内 Python 运行时和安装包
+.python/
+downloads/
+
+# 虚拟环境
+.venv/
+
+# 本地数据与登录令牌；仅保留目录占位
+data/*
+!data/.gitkeep
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# 打包产物
+build/
+dist/
+*.spec
+
+# IDE/系统文件
+.DS_Store
+.idea/
+.vscode/

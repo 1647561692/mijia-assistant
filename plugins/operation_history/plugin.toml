@@ -1,0 +1,8 @@
+id = "operation_history"
+name = "操作记录"
+version = "0.1.0"
+api_version = 1
+entry = "plugin:OperationHistoryPlugin"
+description = "查看本机操作历史，并对可重发的播报记录手动重发。"
+icon = "history"
+default_visible = true

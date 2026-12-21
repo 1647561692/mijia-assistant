@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mijia-assistant"
+version = "0.1.0"
+description = "米家助手：本地米家设备扩展平台（非官方）"
+readme = "README.md"
+license = {text = "GPL-3.0-or-later"}
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "PySide6>=6.8,<7",
+    "mijiaAPI>=4.2.1",
+]
+
+[project.scripts]
+mijia-assistant = "mijia_assistant.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mijia_assistant = ["py.typed"]

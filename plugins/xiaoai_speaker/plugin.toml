@@ -1,0 +1,8 @@
+id = "xiaoai_speaker"
+name = "小爱播报"
+version = "0.1.0"
+api_version = 1
+entry = "plugin:XiaoaiSpeakerPlugin"
+description = "选择小爱音箱，让它朗读你输入的文字。"
+icon = "speaker"
+default_visible = true
