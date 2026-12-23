@@ -6,17 +6,17 @@ import time
 from dataclasses import replace
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QMouseEvent, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -39,24 +39,140 @@ from mijia_assistant.xiaomi import (
 PLUGIN_ID = "xiaoai_speaker"
 
 
-class SpeakerListWidget(QListWidget):
-    """整行点击都切换复选状态，避免点文字区域没有反应。"""
+class SpeakerRow(QWidget):
+    """音箱列表中的一整行；复选框只负责状态和键盘操作，鼠标点击由整行处理。"""
+
+    toggled = Signal(str, bool)
+
+    def __init__(self, did: str, text: str, checked: bool) -> None:
+        super().__init__()
+        self.did = did
+        self.setObjectName("SpeakerRow")
+        self.setProperty("checked", checked)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        self.checkbox = QCheckBox(text)
+        self.checkbox.setChecked(checked)
+        self.checkbox.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # 鼠标事件统一交给父行处理，避免点复选框时父子各切换一次。
+        self.checkbox.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout.addWidget(self.checkbox)
+        layout.addStretch(1)
+
+        self.checkbox.toggled.connect(self._on_checkbox_toggled)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            item = self.itemAt(event.position().toPoint())
-            if item is not None and (
-                item.flags() & Qt.ItemFlag.ItemIsUserCheckable
-            ):
-                item.setCheckState(
-                    Qt.CheckState.Unchecked
-                    if item.checkState() == Qt.CheckState.Checked
-                    else Qt.CheckState.Checked
-                )
-                event.accept()
-                return
-
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(
+            event.position().toPoint()
+        ):
+            self.set_checked(not self.checkbox.isChecked())
+            event.accept()
+            return
         super().mouseReleaseEvent(event)
+
+    def is_checked(self) -> bool:
+        return self.checkbox.isChecked()
+
+    def set_checked(self, checked: bool) -> None:
+        self.checkbox.setChecked(checked)
+
+    def set_text(self, text: str) -> None:
+        self.checkbox.setText(text)
+
+    def _on_checkbox_toggled(self, checked: bool) -> None:
+        self.setProperty("checked", checked)
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+        self.update()
+        self.toggled.emit(self.did, checked)
+
+
+class SpeakerCheckList(QScrollArea):
+    """不使用 QListView 的当前项自动滚动，避免点击后列表位置跳动。"""
+
+    selection_changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("SpeakerScroll")
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setMaximumHeight(168)
+
+        self._content = QWidget()
+        self._content.setObjectName("SpeakerListContent")
+        self._layout = QVBoxLayout(self._content)
+        self._layout.setContentsMargins(5, 5, 5, 5)
+        self._layout.setSpacing(2)
+        self._layout.addStretch(1)
+        self.setWidget(self._content)
+
+        self._rows: dict[str, SpeakerRow] = {}
+
+    def set_speakers(self, speakers: list[Speaker], selected_did: str | None) -> None:
+        self.clear_rows()
+
+        if not speakers:
+            empty_label = QLabel("未发现小爱音箱")
+            empty_label.setObjectName("MutedLabel")
+            self._layout.insertWidget(0, empty_label)
+        else:
+            for speaker in speakers:
+                row = SpeakerRow(
+                    speaker.did,
+                    speaker.full_name,
+                    speaker.did == selected_did,
+                )
+                row.toggled.connect(lambda *_: self.selection_changed.emit())
+                self._layout.insertWidget(self._layout.count() - 1, row)
+                self._rows[speaker.did] = row
+
+        QTimer.singleShot(0, self._adjust_height)
+
+    def clear_rows(self) -> None:
+        while self._layout.count():
+            item = self._layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._rows.clear()
+        self._layout.addStretch(1)
+        self._adjust_height()
+
+    def selected_dids(self) -> list[str]:
+        return [did for did, row in self._rows.items() if row.is_checked()]
+
+    def set_checked(self, did: str, checked: bool) -> None:
+        row = self._rows.get(did)
+        if row is not None:
+            row.set_checked(checked)
+
+    def set_exclusive(self, selected_did: str) -> None:
+        for did, row in self._rows.items():
+            row.blockSignals(True)
+            row.set_checked(did == selected_did)
+            row.blockSignals(False)
+        self.selection_changed.emit()
+
+    def update_name(self, did: str, text: str) -> None:
+        row = self._rows.get(did)
+        if row is not None:
+            row.set_text(text)
+
+    def display_name(self, did: str) -> str:
+        row = self._rows.get(did)
+        return row.checkbox.text() if row is not None else ""
+
+    def row_for_did(self, did: str) -> SpeakerRow | None:
+        return self._rows.get(did)
+
+    def _adjust_height(self) -> None:
+        content_height = self._layout.sizeHint().height()
+        border = 2
+        self.setFixedHeight(min(max(content_height + border, 42), 168))
 
 
 class XiaoaiPage(QWidget):
@@ -90,9 +206,7 @@ class XiaoaiPage(QWidget):
         device_row.addWidget(self.refresh_button)
         layout.addLayout(device_row)
 
-        self.speaker_list = SpeakerListWidget()
-        self.speaker_list.setMaximumHeight(92)
-        self.speaker_list.setSpacing(2)
+        self.speaker_list = SpeakerCheckList()
         self.speaker_list.setToolTip("点击音箱整行即可勾选或取消")
         layout.addWidget(self.speaker_list)
 
@@ -150,7 +264,7 @@ class XiaoaiPage(QWidget):
         self.text_edit.textChanged.connect(self._update_send_state)
         self.volume_slider.valueChanged.connect(self._on_volume_changed)
         self.sync_volume_check.toggled.connect(self._update_volume_hint)
-        self.speaker_list.itemChanged.connect(self._on_selection_changed)
+        self.speaker_list.selection_changed.connect(self._on_selection_changed)
 
         shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         shortcut.activated.connect(self._emit_send)
@@ -162,14 +276,8 @@ class XiaoaiPage(QWidget):
 
     def set_pending_did(self, did: str | None) -> None:
         self._pending_did = did
-        if not did:
-            return
-        for row in range(self.speaker_list.count()):
-            item = self.speaker_list.item(row)
-            item.setCheckState(
-                Qt.CheckState.Checked if item.data(Qt.ItemDataRole.UserRole) == did
-                else Qt.CheckState.Unchecked
-            )
+        if did:
+            self.speaker_list.set_exclusive(did)
 
     def set_text(self, text: str) -> None:
         self.text_edit.setPlainText(text)
@@ -180,45 +288,17 @@ class XiaoaiPage(QWidget):
         self._display_names = {speaker.did: speaker.full_name for speaker in speakers}
         self._volume_dirty = False
 
-        self.speaker_list.blockSignals(True)
-        self.speaker_list.clear()
-
         selected_did = self._pending_did
         if selected_did is None and speakers:
             selected_did = speakers[0].did
 
-        for speaker in speakers:
-            item = QListWidgetItem(self._display_names[speaker.did])
-            item.setData(Qt.ItemDataRole.UserRole, speaker.did)
-            item.setFlags(
-                Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsUserCheckable
-                | Qt.ItemFlag.ItemIsSelectable
-            )
-            item.setCheckState(
-                Qt.CheckState.Checked if speaker.did == selected_did
-                else Qt.CheckState.Unchecked
-            )
-            self.speaker_list.addItem(item)
-
-        if not speakers:
-            item = QListWidgetItem("未发现小爱音箱")
-            item.setFlags(Qt.ItemFlag.NoItemFlags)
-            self.speaker_list.addItem(item)
-
-        self.speaker_list.blockSignals(False)
+        self.speaker_list.set_speakers(speakers, selected_did)
         self._update_selection_summary()
         self._sync_volume_ui()
         self._update_send_state()
 
     def selected_dids(self) -> list[str]:
-        dids = []
-        for row in range(self.speaker_list.count()):
-            item = self.speaker_list.item(row)
-            did = item.data(Qt.ItemDataRole.UserRole)
-            if did and item.checkState() == Qt.CheckState.Checked:
-                dids.append(str(did))
-        return dids
+        return self.speaker_list.selected_dids()
 
     def current_did(self) -> str | None:
         dids = self.selected_dids()
@@ -236,11 +316,7 @@ class XiaoaiPage(QWidget):
                 continue
             self._speakers[index] = replace(speaker, alias=alias)
             self._display_names[did] = display_name
-            for row in range(self.speaker_list.count()):
-                item = self.speaker_list.item(row)
-                if item.data(Qt.ItemDataRole.UserRole) == did:
-                    item.setText(display_name)
-                    break
+            self.speaker_list.update_name(did, display_name)
             self._update_selection_summary()
             break
 
@@ -286,7 +362,7 @@ class XiaoaiPage(QWidget):
             },
         )
 
-    def _on_selection_changed(self, _item: QListWidgetItem) -> None:
+    def _on_selection_changed(self) -> None:
         self._volume_dirty = False
         self._update_selection_summary()
         self._sync_volume_ui()

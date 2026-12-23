@@ -426,23 +426,26 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
     width: 0;
 }}
 
-QListWidget {{
+QScrollArea#SpeakerScroll {{
     background: {theme.input_bg};
     color: {theme.text};
     border: 1px solid {theme.border};
     border-radius: 10px;
-    padding: 4px;
     outline: none;
 }}
-QListWidget::item {{
-    min-height: 30px;
-    padding: 4px 8px;
+QWidget#SpeakerListContent {{
+    background: transparent;
+}}
+QWidget#SpeakerRow {{
+    background: transparent;
     border-radius: 8px;
 }}
-QListWidget::item:hover,
-QListWidget::item:selected {{
+QWidget#SpeakerRow:hover,
+QWidget#SpeakerRow[checked="true"] {{
     background: {theme.primary_soft};
-    color: {theme.text};
+}}
+QWidget#SpeakerRow QCheckBox {{
+    background: transparent;
 }}
 
 QCheckBox {{

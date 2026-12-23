@@ -295,7 +295,7 @@ class PluginSystemTest(unittest.TestCase):
         self.assertEqual(page.selected_dids(), ["did-1"])
         self.assertEqual(page.volume_slider.value(), 20)
 
-        page.speaker_list.item(1).setCheckState(Qt.CheckState.Checked)
+        page.speaker_list.set_checked("did-2", True)
         self.assertEqual(page.selected_dids(), ["did-1", "did-2"])
         self.assertIn("2 台相同", page.volume_value_label.text())
 
@@ -313,21 +313,27 @@ class PluginSystemTest(unittest.TestCase):
         QTest.qWait(10)
 
         speaker_list = page.speaker_list
-        second_rect = speaker_list.visualItemRect(speaker_list.item(1))
+        self.assertEqual(speaker_list.display_name("did-1"), "音箱一")
+        self.assertEqual(speaker_list.display_name("did-2"), "音箱二")
+        second_row = speaker_list.row_for_did("did-2")
+        assert second_row is not None
         QTest.mouseClick(
-            speaker_list.viewport(),
+            second_row,
             Qt.MouseButton.LeftButton,
-            pos=QPoint(second_rect.left() + 80, second_rect.center().y()),
+            pos=QPoint(80, second_row.height() // 2),
         )
         self.assertEqual(page.selected_dids(), ["did-1", "did-2"])
+        self.assertEqual(speaker_list.verticalScrollBar().value(), 0)
 
-        first_rect = speaker_list.visualItemRect(speaker_list.item(0))
+        first_row = speaker_list.row_for_did("did-1")
+        assert first_row is not None
         QTest.mouseClick(
-            speaker_list.viewport(),
+            first_row,
             Qt.MouseButton.LeftButton,
-            pos=QPoint(first_rect.left() + 18, first_rect.center().y()),
+            pos=QPoint(18, first_row.height() // 2),
         )
         self.assertEqual(page.selected_dids(), ["did-2"])
+        self.assertEqual(speaker_list.verticalScrollBar().value(), 0)
 
     def test_uncertain_timeout_is_not_auto_retried(self) -> None:
         self.gateway.speak_error = DeliveryUncertainError("timeout")
@@ -424,7 +430,10 @@ class PluginSystemTest(unittest.TestCase):
             plugin.edit_current_alias()
 
         self.assertEqual(self.gateway.aliases["did-alias"], "主卧大屏")
-        self.assertEqual(page.speaker_list.item(0).text(), "主卧大屏（主卧）")
+        self.assertEqual(
+            page.speaker_list.display_name("did-alias"),
+            "主卧大屏（主卧）",
+        )
         self.assertEqual(
             self.records.get_record(record_id)["device_name"],
             "主卧大屏（主卧）",
