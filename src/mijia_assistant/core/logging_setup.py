@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from logging.handlers import RotatingFileHandler
 
 from .paths import LOG_PATH
@@ -68,12 +69,13 @@ def setup_logging(level: int = logging.INFO) -> None:
     file_handler.setFormatter(formatter)
     file_handler.addFilter(RedactingFilter())
 
-    console_handler = logging.StreamHandler()
-    console_handler.setFormatter(formatter)
-    console_handler.addFilter(RedactingFilter())
-
     root.addHandler(file_handler)
-    root.addHandler(console_handler)
+
+    if sys.stderr is not None:
+        console_handler = logging.StreamHandler()
+        console_handler.setFormatter(formatter)
+        console_handler.addFilter(RedactingFilter())
+        root.addHandler(console_handler)
 
     # 第三方库默认 INFO 即可；避免 DEBUG 打印完整认证响应。
     logging.getLogger("mijiaAPI").setLevel(logging.INFO)

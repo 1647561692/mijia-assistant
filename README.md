@@ -4,12 +4,30 @@
 
 ## 运行
 
-```bash
-./scripts/setup_venv.sh   # 首次或依赖变化时执行
-./scripts/run.sh
+### Windows
+
+双击项目根目录的 `start-windows.bat` 即可。首次启动会自动安装 uv、项目专用 Python 3.12 和依赖到 `.python/`、`.venv/`，需要联网。
+
+如果启动失败或窗口一闪而过，双击 `start-windows-debug.bat`，保留控制台错误信息，并查看 `data/logs/app.log`；无控制台启动的早期错误会写入 `data/logs/pythonw-stderr.log`。
+
+也可以在 PowerShell 中执行：
+
+```powershell
+.\scripts\setup-windows.bat
+.\scripts\run-windows-debug.bat
 ```
 
-项目使用 `.python/` 内的 Python 3.12 和 `.venv/` 虚拟环境。
+### macOS / Linux
+
+macOS 可在 Finder 中双击 `start-macos.command`；Linux 或使用终端时执行：
+
+```bash
+chmod +x start-macos.command start-linux.sh scripts/*.sh scripts/*.command
+./start-linux.sh          # Linux
+./start-macos.command     # macOS，也可直接用终端执行
+```
+
+首次运行会通过 uv 把 Python 3.12 安装到项目 `.python/`，再创建 `.venv/` 并安装依赖。初始化完成后，日常启动只使用项目内解释器，不依赖系统 Python。Linux 若缺少 Qt 系统库，仍需按发行版提示安装图形运行库。
 
 ## 目录结构
 
